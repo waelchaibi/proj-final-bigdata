@@ -1,0 +1,21 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# Dataset DVF (téléchargé à l'import, trop volumineux pour Git)
+data/*.csv
+data/*.csv.gz
+data/*.gz
+!data/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

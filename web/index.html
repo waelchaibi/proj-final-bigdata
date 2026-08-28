@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prix de l'immobilier au m² — Hérault</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 40rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+        line-height: 1.5;
+        color: #1a1a1a;
+      }
+      code {
+        background: #f3f3f3;
+        padding: 0.1rem 0.35rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Prix de l'immobilier au m² dans l'Hérault</h1>
+    <p>
+      Le backend (MongoDB + agrégations) est prêt.
+      Le frontend (tableaux, graphiques, carte) est la
+      <strong>partie 2</strong> — à réaliser par le binôme.
+    </p>
+    <p>
+      API FastAPI :
+      <a href="http://localhost:8000/docs">http://localhost:8000/docs</a>
+    </p>
+    <p>Routes d'agrégation déjà disponibles :</p>
+    <ul>
+      <li><code>GET /agg/price-by-commune</code></li>
+      <li><code>GET /agg/top-expensive-communes</code></li>
+      <li><code>GET /agg/price-evolution</code></li>
+    </ul>
+  </body>
+</html>

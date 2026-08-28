@@ -1,0 +1,59 @@
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: immo-mongo
+    restart: unless-stopped
+    ports:
+      # 27019 sur l'hôte : 27017/27018 sont souvent pris par les TP du cours
+      - "27019:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_APP_DB}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+      MONGO_APP_DB: ${MONGO_APP_DB}
+    volumes:
+      - mongo-data:/data/db
+      - ./db/01-init-app-user.sh:/docker-entrypoint-initdb.d/01-init-app-user.sh:ro
+      - ./db:/scripts:ro
+    healthcheck:
+      # ping ne nécessite pas d'auth — évite un unhealthy pendant l'init du volume
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  api:
+    build: ./api
+    container_name: immo-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      MONGO_APP_DB: ${MONGO_APP_DB}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - ./db:/db
+      - ./data:/data
+      - ./rapport:/rapport
+
+  web:
+    image: nginx:alpine
+    container_name: immo-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    depends_on:
+      - api
+
+volumes:
+  mongo-data:
