@@ -39,7 +39,7 @@ class Mutation(BaseModel):
 
 
 class MutationCreate(BaseModel):
-    """Schéma d'écriture — à brancher sur POST /mutations (partie 2, binôme)."""
+    """Corps de POST /mutations. prix_m2 est calculé par l'API, pas reçu."""
 
     id_mutation: str
     date_mutation: datetime
@@ -55,7 +55,7 @@ class MutationCreate(BaseModel):
 
 
 class MutationUpdate(BaseModel):
-    """Schéma de mise à jour partielle — à brancher sur PUT/PATCH (partie 2)."""
+    """Corps de PUT /mutations/{id} : mise à jour partielle."""
 
     valeur_fonciere: Optional[float] = None
     surface_totale_bati: Optional[float] = None

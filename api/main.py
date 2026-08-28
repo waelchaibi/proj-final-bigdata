@@ -11,8 +11,8 @@ from routes import aggregations, communes, health, mutations
 app = FastAPI(
     title="API Prix immobilier Hérault (DVF)",
     description=(
-        "Partie 1 : données MongoDB, agrégations métier et lectures. "
-        "Le CRUD d'écriture (POST/PUT/DELETE) et le frontend sont la partie 2."
+        "CRUD complet sur mutations, 3 agrégations métier et une recherche "
+        "géospatiale $near consommées par le front."
     ),
     version="1.0.0",
 )

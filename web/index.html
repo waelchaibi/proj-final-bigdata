@@ -4,37 +4,71 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Prix de l'immobilier au m² — Hérault</title>
-    <style>
-      body {
-        font-family: system-ui, sans-serif;
-        max-width: 40rem;
-        margin: 4rem auto;
-        padding: 0 1rem;
-        line-height: 1.5;
-        color: #1a1a1a;
-      }
-      code {
-        background: #f3f3f3;
-        padding: 0.1rem 0.35rem;
-      }
-    </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <h1>Prix de l'immobilier au m² dans l'Hérault</h1>
-    <p>
-      Le backend (MongoDB + agrégations) est prêt.
-      Le frontend (tableaux, graphiques, carte) est la
-      <strong>partie 2</strong> — à réaliser par le binôme.
-    </p>
-    <p>
-      API FastAPI :
-      <a href="http://localhost:8000/docs">http://localhost:8000/docs</a>
-    </p>
-    <p>Routes d'agrégation déjà disponibles :</p>
-    <ul>
-      <li><code>GET /agg/price-by-commune</code></li>
-      <li><code>GET /agg/top-expensive-communes</code></li>
-      <li><code>GET /agg/price-evolution</code></li>
-    </ul>
+    <section>
+      <h1>Prix de l'immobilier au m² dans l'Hérault</h1>
+      <p class="muted" id="health">Connexion à l'API…</p>
+
+      <h2>Q2 — Les 10 communes les plus chères</h2>
+      <p class="muted"><code>GET /agg/top-expensive-communes</code> — au moins 20 ventes par commune.</p>
+      <canvas id="chartTop" height="120"></canvas>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Commune</th><th>Prix moyen €/m²</th><th>Ventes</th></tr>
+        </thead>
+        <tbody id="tbodyTop"></tbody>
+      </table>
+
+      <h2>Q3 — Évolution mensuelle du prix moyen</h2>
+      <p class="muted"><code>GET /agg/price-evolution</code></p>
+      <canvas id="chartEvo" height="110"></canvas>
+
+      <h2>Q1 — Carte des communes et ventes à proximité</h2>
+      <p class="muted">
+        Cercles verts : prix moyen par commune (<code>GET /agg/price-by-commune</code>, centroïde via <code>$lookup</code>).
+        <strong>Cliquez sur la carte</strong> pour lister les ventes dans un rayon de
+        <input id="rayon" type="number" value="1500" min="100" max="20000" step="100" style="width:6rem" /> m
+        (<code>GET /mutations/near</code>, <code>$near</code> + index <code>2dsphere</code>).
+      </p>
+      <div id="carte"></div>
+      <p class="muted" id="nearInfo">Aucune recherche géospatiale lancée.</p>
+
+      <h2>CRUD — écriture sur la collection <code>mutations</code></h2>
+      <form id="formCrud">
+        <input id="f_id" placeholder="id_mutation *" required />
+        <input id="f_date" type="date" value="2024-06-15" required />
+        <input id="f_valeur" type="number" placeholder="valeur foncière € *" value="250000" required />
+        <input id="f_surface" type="number" placeholder="surface bâtie m² *" value="80" required />
+        <input id="f_code" placeholder="code commune" value="34172" />
+        <input id="f_nom" placeholder="nom commune" value="Montpellier" />
+        <select id="f_type">
+          <option>Appartement</option>
+          <option>Maison</option>
+        </select>
+        <input id="f_lng" type="number" step="any" placeholder="longitude" value="3.8767" />
+        <input id="f_lat" type="number" step="any" placeholder="latitude" value="43.6108" />
+        <button type="button" onclick="creer()">POST (créer)</button>
+        <button type="button" onclick="modifier()">PUT (modifier)</button>
+        <button type="button" onclick="supprimer()">DELETE (supprimer)</button>
+        <p id="msg"></p>
+      </form>
+      <table>
+        <thead>
+          <tr><th>id_mutation</th><th>Commune</th><th>Valeur €</th><th>Surface m²</th><th>Prix €/m²</th></tr>
+        </thead>
+        <tbody id="tbodyMut"></tbody>
+      </table>
+      <p class="muted">
+        Les 10 premières mutations par <code>id_mutation</code> décroissant (<code>GET /mutations?limit=10</code>) : une création apparaît en tête.
+        <code>prix_m2</code> est recalculé par l'API, jamais envoyé par le front.
+      </p>
+    </section>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="script.js"></script>
   </body>
 </html>

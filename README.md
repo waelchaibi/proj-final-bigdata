@@ -4,8 +4,8 @@ Projet final IPSSI — Mastère Dév, Data & IA 4ᵉ année, module MIA4 (MongoD
 
 Back-end FastAPI adossé à MongoDB, alimenté par les Demandes de Valeurs Foncières (DVF) du département 34.
 
-> **Partie 1 (ce dépôt, état actuel)** : data, MongoDB, modélisation, agrégations, indexes, sécurité DB.
-> **Partie 2 (binôme)** : frontend, intégration, finalisation du CRUD, présentation.
+Le dépôt contient tout le projet : base + import, API REST (CRUD et agrégations),
+front minimal (tableau, graphiques, carte Leaflet).
 
 ## Sujet
 
@@ -59,8 +59,8 @@ curl http://localhost:8000/agg/top-expensive-communes
 curl http://localhost:8000/agg/price-evolution
 ```
 
+- Front : http://localhost:3000
 - API / OpenAPI : http://localhost:8000/docs
-- Stub frontend (partie 2) : http://localhost:3000
 - MongoDB (hôte) : `localhost:27019` — le port 27017 est souvent déjà pris par le MongoDB des TP du cours. L'API parle à Mongo via le réseau Docker (`mongo:27017`), pas via ce port.
 
 Pour tout reconstruire depuis zéro (volume Mongo vidé) :
@@ -147,7 +147,7 @@ C'est le piège de comptage du brief (bonus B1) : le pipeline naïf et le pipeli
 | `code_commune` / `nom_commune` | INSEE + libellé (nom dénormalisé pour l'affichage) |
 | `surface_totale_bati`, `prix_m2`, `type_principal` | Pré-calculés après groupement |
 | `locaux[]` | Lots/parcelles **embarqués** |
-| `location` | GeoJSON `Point` (prêt pour Leaflet, **pas** d'index 2dsphere en partie 1) |
+| `location` | GeoJSON `Point` — indexé en `2dsphere` pour le `$near` de la carte |
 
 **Pourquoi embarquer `locaux` ?** Cardinalité faible (quelques lots par vente), toujours lus avec la mutation, pas de cycle de vie indépendant. Limite BSON 16 Mo largement hors de portée.
 
@@ -201,8 +201,7 @@ Un index = une requête réelle. Pas d'index « au cas où ».
 | --- | --- |
 | `{ code_commune: 1 }` (`idx_code_commune`) | `GET /mutations?code_commune=34172` et filtres par commune |
 | `{ date_mutation: 1 }` (`idx_date_mutation`) | `GET /agg/price-evolution` |
-
-Pas d'index 2dsphere en partie 1 : aucune requête `$near` n'existe encore. Le champ `location` est déjà en GeoJSON ; le binôme pourra créer l'index quand la carte Leaflet en aura besoin.
+| `{ location: "2dsphere" }` (`idx_location_2dsphere`) | `GET /mutations/near` — la carte Leaflet. **Obligatoire** : sans lui, `$near` renvoie une erreur, ce n'est pas un index « au cas où » |
 
 ### explain() avant / après
 
@@ -220,8 +219,8 @@ Chiffres mesurés (Montpellier, 4 109 ventes) :
 
 | | Stage | nReturned | totalDocsExamined | totalKeysExamined | temps |
 | --- | --- | --- | --- | --- | --- |
-| **Avant** | COLLSCAN | 4 109 | **19 013** | 0 | 12 ms |
-| **Après** | FETCH → IXSCAN | 4 109 | **4 109** | 4 109 | 5 ms |
+| **Avant** | COLLSCAN | 4 109 | **19 013** | 0 | 5 ms |
+| **Après** | FETCH → IXSCAN | 4 109 | **4 109** | 4 109 | 3 ms |
 
 L'index évite d'examiner 14 904 documents inutiles. Captures brutes : `rapport/captures/explain_*.json`.
 
@@ -237,40 +236,62 @@ Le script d'init ne s'exécute **que** si le volume `mongo-data` est vide. Aprè
 
 ## Routes API
 
-| Méthode | Route | Partie |
+| Méthode | Route | Rôle |
 | --- | --- | --- |
-| GET | `/health` | 1 |
-| GET | `/agg/price-by-commune` | 1 |
-| GET | `/agg/top-expensive-communes` | 1 |
-| GET | `/agg/price-evolution` | 1 |
-| GET | `/mutations` | 1 (liste paginée, filtre `code_commune`) |
-| GET | `/mutations/{id}` | 1 |
-| GET | `/communes` | 1 |
-| GET | `/communes/{code}` | 1 |
-| POST / PUT / DELETE | `/mutations` | **2 — à implémenter par le binôme** |
+| GET | `/health` | Ping Mongo + volumétrie |
+| GET | `/agg/price-by-commune` | Q1 — alimente la carte |
+| GET | `/agg/top-expensive-communes` | Q2 — alimente le tableau et l'histogramme |
+| GET | `/agg/price-evolution` | Q3 — alimente la courbe |
+| GET | `/mutations` | Liste paginée, filtre `code_commune` |
+| GET | `/mutations/near` | `$near` : ventes autour d'un point (`lng`, `lat`, `rayon_m`) |
+| GET | `/mutations/{id}` | Détail d'une vente |
+| POST | `/mutations` | Création — `201`, `409` si `id_mutation` existe déjà |
+| PUT | `/mutations/{id}` | Mise à jour partielle — `200`, `404` sinon |
+| DELETE | `/mutations/{id}` | Suppression — `204`, `404` sinon |
+| GET | `/communes` · `/communes/{code}` | Référentiel commune |
 
-Les schémas Pydantic d'écriture `MutationCreate` et `MutationUpdate` sont déjà dans [`api/models.py`](api/models.py).
+Écriture : le corps est validé par Pydantic (`MutationCreate` / `MutationUpdate`) et
+`prix_m2` est **recalculé côté serveur** à chaque POST/PUT — le front ne peut pas
+envoyer un prix au m² incohérent avec la valeur et la surface.
 
 CORS est ouvert sur `http://localhost:3000` (variable `CORS_ORIGINS`).
 
+## Frontend
+
+Trois fichiers servis par nginx, sans framework ni build :
+[`web/index.html`](web/index.html) (structure), [`web/style.css`](web/style.css) (mise en forme),
+[`web/script.js`](web/script.js) (appels API, graphiques, carte, CRUD). Leaflet et Chart.js
+viennent d'un CDN.
+
+| Bloc | Route consommée |
+| --- | --- |
+| Tableau + histogramme des 10 communes les plus chères | `GET /agg/top-expensive-communes` |
+| Courbe d'évolution mensuelle | `GET /agg/price-evolution` |
+| Carte Leaflet — un cercle par commune (centroïde du `$lookup`) | `GET /agg/price-by-commune` |
+| **Clic sur la carte** → ventes dans le rayon choisi | `GET /mutations/near` (`$near` + `2dsphere`) |
+| Formulaire CRUD + table des 10 dernières mutations | `POST` / `PUT` / `DELETE /mutations` |
+
 ## Répartition du travail
 
-| Partie 1 | Partie 2 |
+| Membre 1 — données & back-end | Membre 2 — API d'écriture & front |
 | --- | --- |
-| Dataset DVF, import reproductible | Frontend (tableau, graphique, carte Leaflet) |
-| Modélisation `mutations` / `communes` | Intégration des routes `/agg/*` dans l'UI |
-| Problème `id_mutation` et nettoyage | CRUD complet (POST / PUT / DELETE) |
-| 3 agrégations métier + `$lookup` | Navigation, design, présentation orale front |
-| Indexes + captures `explain()` | Finalisation du README « démo » et du rapport PDF |
+| Dataset DVF, import reproductible | Frontend `web/index.html` (tableau, graphiques, carte Leaflet) |
+| Modélisation `mutations` / `communes`, `$lookup` | Intégration des routes `/agg/*` dans l'UI |
+| Problème `id_mutation` et nettoyage | CRUD d'écriture POST / PUT / DELETE |
+| 3 agrégations métier | Route `/mutations/near` + index `2dsphere` |
+| Indexes `code_commune` / `date_mutation` + captures `explain()` | README « démo » et rapport PDF |
 | Auth MongoDB, secrets hors Git | |
 
-Après `git pull`, le binôme peut :
+Chaque membre présente son périmètre au passage de validation.
 
-1. `cp .env.example .env && docker compose up -d`
-2. (si le volume est vide) relancer l'import
-3. Consommer `/agg/*` depuis `web/index.html` (le fichier actuel est un stub volontaire)
-4. Ajouter POST/PUT/DELETE sur `/mutations` en s'appuyant sur `MutationCreate` / `MutationUpdate`
-5. Optionnel : index `2dsphere` sur `mutations.location` + requête `$near` pour la carte
+## Rapport
+
+[`rapport/RAPPORT.pdf`](rapport/RAPPORT.pdf) — 4 pages, les cinq chapitres du modèle.
+Source : [`rapport/rapport.html`](rapport/rapport.html), régénéré par
+
+```bash
+cd rapport && google-chrome --headless --no-pdf-header-footer --print-to-pdf=RAPPORT.pdf rapport.html
+```
 
 ## Structure
 
@@ -285,6 +306,9 @@ db/
   indexes.js
   explain_indexes.py        captures before/after
 api/                        FastAPI
-web/index.html              stub partie 2
-rapport/captures/           import_stats + explain()
+web/index.html              front : structure de la page
+web/style.css               front : mise en forme
+web/script.js               front : appels API, graphiques, carte, CRUD
+rapport/RAPPORT.pdf         rapport final (source : rapport.html)
+rapport/captures/           import_stats + explain() + captures du front
 ```

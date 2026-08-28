@@ -96,6 +96,10 @@ def main() -> None:
     print("Création de idx_date_mutation { date_mutation: 1 }…", flush=True)
     col.create_index("date_mutation", name="idx_date_mutation")
 
+    # Index de la carte : $near sur /mutations/near échoue sans 2dsphere.
+    print("Création de idx_location_2dsphere { location: 2dsphere }…", flush=True)
+    col.create_index([("location", "2dsphere")], name="idx_location_2dsphere")
+
     comparison = {
         "query": 'db.mutations.find({ code_commune: "34172" })',
         "index": "{ code_commune: 1 }",
